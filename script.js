@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Carrega estado anterior salvo no navegador
   loadSavedState();
 
-  // Drag & Drop
+  // Eventos de Drag & Drop
   ['dragenter', 'dragover'].forEach(evt => {
     dropZone.addEventListener(evt, e => {
       e.preventDefault();
@@ -100,110 +100,164 @@ document.addEventListener('DOMContentLoaded', () => {
     return fullText;
   }
 
+  // Divide o texto em frases para busca de trechos reais
+  function getCleanSentences(text) {
+    return text
+      .replace(/---\s*Página\s*\d+\s*---/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .split(/(?<=[.!?;])\s+/)
+      .map(s => s.trim())
+      .filter(s => s.length >= 25 && s.length <= 260);
+  }
+
+  // Busca frases reais contendo palavras-chave
+  function findMatchingExcerpts(sentences, keywords, limit = 3) {
+    const matches = [];
+    for (const sentence of sentences) {
+      const lower = sentence.toLowerCase();
+      if (keywords.some(k => lower.includes(k))) {
+        matches.push(sentence);
+      }
+      if (matches.length >= limit) break;
+    }
+    return matches;
+  }
+
   // Renderização Completa do Dashboard
   function renderAnalysisDashboard(fileName, text) {
     loadingState.classList.add('hidden');
     dashboard.classList.remove('hidden');
     document.getElementById('docFileName').textContent = fileName;
 
+    const sentences = getCleanSentences(text);
     const wordCount = text.trim().split(/\s+/).length;
 
-    document.getElementById('summaryText').textContent =
-      `O Clausura analisou "${fileName}" (${wordCount} palavras). O conteúdo reúne diretrizes, cláusulas ou requisitos de estudo que pedem atenção aos prazos, alertas e matérias principais.`;
+    // Resumo baseado nas primeiras frases do PDF
+    const introExcerpts = sentences.slice(0, 2).join(' ');
+    document.getElementById('summaryText').textContent = introExcerpts
+      ? `Arquivo "${fileName}" (${wordCount} palavras): ${introExcerpts}`
+      : `Arquivo "${fileName}" analisado (${wordCount} palavras).`;
 
-    document.getElementById('alertList').innerHTML = `
-      <li><strong>Volume Lido:</strong> ${text.length} caracteres processados com sucesso.</li>
-      <li><strong>Prazos e Multas:</strong> Consulte o assistente do Clausura para detalhes sobre prazos, avisos ou penalidades.</li>
-      <li><strong>Revisão Obrigatória:</strong> Confira as cláusulas ou exigências finais diretamente no documento original.</li>
-    `;
+    // Alertas extraídos do texto
+    const alertExcerpts = findMatchingExcerpts(sentences, [
+      'eliminat',
+      'proibid',
+      'obrigatóri',
+      'requisit',
+      'multa',
+      'rescis',
+      'taxa',
+      'isenç',
+      'idade',
+      'altura',
+      'cnh',
+      'prazo',
+      'inscriç'
+    ]);
 
-    document.getElementById('timelineList').innerHTML = `
-      <li><strong>Leitura Concluída:</strong> ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</li>
-      <li><strong>Prazos e Datas:</strong> Verifique inscrições, entregas, vigência ou notificações previstas no texto.</li>
-    `;
+    const alertListEl = document.getElementById('alertList');
+    if (alertExcerpts.length > 0) {
+      alertListEl.innerHTML = alertExcerpts
+        .map(item => `<li><strong>Trecho do documento:</strong> ${escapeHTML(item)}</li>`)
+        .join('');
+    } else {
+      alertListEl.innerHTML = `
+        <li><strong>Leitura concluída:</strong> ${wordCount} palavras extraídas de "${escapeHTML(fileName)}".</li>
+        <li><strong>Atenção:</strong> Use o chat abaixo para buscar termos específicos do texto.</li>
+      `;
+    }
 
-    document.getElementById('studyList').innerHTML = detectStudyTopics(text);
+    // Cronograma e Prazos extraídos do texto
+    const dateExcerpts = findMatchingExcerpts(sentences, [
+      'data',
+      'prazo',
+      'até o dia',
+      'período',
+      'inscrição',
+      'prova',
+      'resultado',
+      'vigência',
+      'vencimento',
+      '2026',
+      '2027'
+    ]);
+
+    const timelineListEl = document.getElementById('timelineList');
+    if (dateExcerpts.length > 0) {
+      timelineListEl.innerHTML = dateExcerpts
+        .map(item => `<li>${escapeHTML(item)}</li>`)
+        .join('');
+    } else {
+      timelineListEl.innerHTML = `
+        <li><strong>Processado às:</strong> ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</li>
+        <li><strong>Datas no texto:</strong> Use o chat para pesquisar datas específicas.</li>
+      `;
+    }
+
+    // Matérias e Cursos
+    document.getElementById('studyList').innerHTML = detectStudyTopics(text, sentences);
     renderStudyRecommendations(text);
 
     try {
       localStorage.setItem('clausura_last_file', fileName);
-      localStorage.setItem('clausura_last_text', text.slice(0, 5000));
+      localStorage.setItem('clausura_last_text', text.slice(0, 15000));
     } catch (storageErr) {
       console.warn('Não foi possível salvar no localStorage:', storageErr);
     }
   }
 
   // Mapeamento automático de matérias no texto lido
-  function detectStudyTopics(text) {
+  function detectStudyTopics(text, sentences = []) {
     const lower = text.toLowerCase();
     const topics = [];
 
-    if (
-      lower.includes('algoritmo') ||
-      lower.includes('banco de dados') ||
-      lower.includes('rede') ||
-      lower.includes('software') ||
-      lower.includes('sistema') ||
-      lower.includes('c++') ||
-      lower.includes('python') ||
-      lower.includes('javascript') ||
-      lower.includes('programação')
-    ) {
-      topics.push(
-        '<li><strong>Tecnologia & Programação:</strong> Lógica de programação, estruturas de dados, banco de dados, redes e engenharia de software.</li>'
-      );
+    const rules = [
+      {
+        keys: ['língua portuguesa', 'português', 'redação', 'interpretação de texto', 'gramática'],
+        html: '<li><strong>Língua Portuguesa:</strong> Interpretação de texto, gramática aplicada e redação.</li>'
+      },
+      {
+        keys: ['raciocínio lógico', 'matemática', 'estatística', 'probabilidade', 'porcentagem'],
+        html: '<li><strong>Matemática e Raciocínio Lógico:</strong> Resolução de problemas, lógica proposicional e matemática básica.</li>'
+      },
+      {
+        keys: ['direito penal', 'direito constitucional', 'direito administrativo', 'legislação', 'estatuto', 'lei '],
+        html: '<li><strong>Legislação e Direito:</strong> Normas, artigos, direitos e legislação específica.</li>'
+      },
+      {
+        keys: ['direitos humanos', 'criminologia', 'segurança pública', 'polícia', 'pm'],
+        html: '<li><strong>Segurança Pública e Direitos Humanos:</strong> Atuação institucional e normas fundamentais.</li>'
+      },
+      {
+        keys: ['informática', 'algoritmo', 'banco de dados', 'rede', 'software', 'programação', 'python', 'javascript'],
+        html: '<li><strong>Tecnologia / Informática:</strong> Sistemas, dados, redes ou fundamentos de computação.</li>'
+      },
+      {
+        keys: ['cláusula', 'rescisão', 'vigência', 'contrato', 'obrigação', 'pagamento'],
+        html: '<li><strong>Cláusulas Contratuais:</strong> Vigência, pagamentos, garantias e prazos de aviso.</li>'
+      }
+    ];
+
+    for (const rule of rules) {
+      if (rule.keys.some(k => lower.includes(k))) {
+        topics.push(rule.html);
+      }
     }
 
-    if (
-      lower.includes('português') ||
-      lower.includes('redação') ||
-      lower.includes('interpretação') ||
-      lower.includes('língua')
-    ) {
-      topics.push(
-        '<li><strong>Língua Portuguesa:</strong> Interpretação de texto, gramática aplicada, coesão e clareza na escrita.</li>'
-      );
-    }
+    const syllabusExcerpts = findMatchingExcerpts(sentences, [
+      'conteúdo programático',
+      'disciplinas',
+      'conhecimentos básicos',
+      'conhecimentos específicos',
+      'anexo'
+    ], 2);
 
-    if (
-      lower.includes('lógica') ||
-      lower.includes('matemática') ||
-      lower.includes('estatística') ||
-      lower.includes('cálculo')
-    ) {
-      topics.push(
-        '<li><strong>Raciocínio Lógico & Matemática:</strong> Resolução de problemas, proporções, análise combinatória e lógica.</li>'
-      );
-    }
-
-    if (
-      lower.includes('direito') ||
-      lower.includes('legislação') ||
-      lower.includes('artigo') ||
-      lower.includes('lei') ||
-      lower.includes('edital')
-    ) {
-      topics.push(
-        '<li><strong>Legislação & Normas:</strong> Regras do edital, artigos aplicáveis, prazos legais e exigências documentais.</li>'
-      );
-    }
-
-    if (
-      lower.includes('cláusula') ||
-      lower.includes('rescisão') ||
-      lower.includes('vigência') ||
-      lower.includes('contrato')
-    ) {
-      topics.push(
-        '<li><strong>Cláusulas, Prazos e Obrigações:</strong> Atenção a vigência, multas, aviso prévio e responsabilidades das partes.</li>'
-      );
-    }
+    syllabusExcerpts.forEach(excerpt => {
+      topics.push(`<li><strong>Trecho do edital:</strong> ${escapeHTML(excerpt)}</li>`);
+    });
 
     if (topics.length === 0) {
-      topics.push(
-        '<li><strong>Revisão de Conteúdo Específico:</strong> Identifique os tópicos centrais mencionados com maior frequência no arquivo.</li>',
-        '<li><strong>Plano de Leitura:</strong> Divida os pontos principais em blocos curtos até o prazo final.</li>'
-      );
+      topics.push('<li><strong>Temas identificados:</strong> Revise os tópicos centrais diretamente pelo assistente do chat.</li>');
     }
 
     return topics.join('');
@@ -220,59 +274,36 @@ document.addEventListener('DOMContentLoaded', () => {
     const courses = [];
     const channels = [];
 
-    const hasTech =
+    const isPoliceOrConcurso =
+      lower.includes('edital') ||
+      lower.includes('concurso') ||
+      lower.includes('pm') ||
+      lower.includes('polícia') ||
+      lower.includes('direito') ||
+      lower.includes('legislação') ||
+      lower.includes('prova');
+
+    const isTech =
       lower.includes('algoritmo') ||
       lower.includes('banco de dados') ||
       lower.includes('rede') ||
       lower.includes('software') ||
-      lower.includes('sistema') ||
+      lower.includes('programação') ||
       lower.includes('python') ||
       lower.includes('javascript') ||
-      lower.includes('c++') ||
-      lower.includes('programação');
+      lower.includes('informática');
 
-    const hasEditalOrStudy =
-      lower.includes('edital') ||
-      lower.includes('português') ||
-      lower.includes('lógica') ||
-      lower.includes('matemática') ||
-      lower.includes('legislação') ||
-      lower.includes('prova');
-
-    if (hasTech) {
+    if (isPoliceOrConcurso) {
       courses.push(
         {
-          name: 'Alura — Formações em Tecnologia, Dados e Desenvolvimento',
-          url: 'https://www.alura.com.br/',
-          meta: 'Curso pago • Trilhas guiadas, projetos práticos e certificados'
-        },
-        {
-          name: 'Udemy — Cursos de Programação, Git, Web e Banco de Dados',
-          url: 'https://www.udemy.com/',
-          meta: 'Curso pago • Aulas práticas sob demanda por tecnologia'
-        }
-      );
-
-      channels.push(
-        {
-          name: 'Curso em Vídeo',
-          url: 'https://www.youtube.com/@cursoemvideo',
-          meta: 'YouTube • Algoritmos, Python, HTML/CSS, JavaScript, Git e redes'
-        },
-        {
-          name: 'Filipe Deschamps',
-          url: 'https://www.youtube.com/@FilipeDeschamps',
-          meta: 'YouTube • Engenharia de software, arquitetura e boas práticas'
-        }
-      );
-    }
-
-    if (hasEditalOrStudy) {
-      courses.push(
-        {
-          name: 'Estratégia Concursos / Gran Cursos Online',
+          name: 'Estratégia Concursos',
           url: 'https://www.estrategiaconcursos.com.br/',
-          meta: 'Curso pago • Materiais em PDF, videoaulas e foco em editais'
+          meta: 'Curso pago • PDFs completos, videoaulas e foco em editais e carreiras policiais'
+        },
+        {
+          name: 'Gran Cursos Online',
+          url: 'https://www.grancursosonline.com.br/',
+          meta: 'Curso pago • Aulas por disciplina, cronogramas e simulados'
         },
         {
           name: 'QConcursos',
@@ -283,6 +314,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       channels.push(
         {
+          name: 'Estratégia Concursos (YouTube)',
+          url: 'https://www.youtube.com/@estrategiaconcursos',
+          meta: 'YouTube • Análise de editais, revisão de matérias e resolução de questões'
+        },
+        {
           name: 'Professor Noslen',
           url: 'https://www.youtube.com/@ProfessorNoslen',
           meta: 'YouTube • Língua Portuguesa, gramática e interpretação de texto'
@@ -290,7 +326,30 @@ document.addEventListener('DOMContentLoaded', () => {
         {
           name: 'Matemática Rio com Prof. Rafael Procopio',
           url: 'https://www.youtube.com/@MatematicaRio',
-          meta: 'YouTube • Matemática básica, raciocínio lógico e resolução de questões'
+          meta: 'YouTube • Matemática e raciocínio lógico passo a passo'
+        }
+      );
+    }
+
+    if (isTech) {
+      courses.push(
+        {
+          name: 'Alura',
+          url: 'https://www.alura.com.br/',
+          meta: 'Curso pago • Formações em tecnologia, dados e programação'
+        },
+        {
+          name: 'Udemy',
+          url: 'https://www.udemy.com/',
+          meta: 'Curso pago • Cursos práticos sob demanda'
+        }
+      );
+
+      channels.push(
+        {
+          name: 'Curso em Vídeo',
+          url: 'https://www.youtube.com/@cursoemvideo',
+          meta: 'YouTube • Algoritmos, lógica, programação, redes e informática'
         }
       );
     }
@@ -298,14 +357,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (courses.length === 0) {
       courses.push(
         {
-          name: 'Alura — Fundamentos e Tecnologia',
-          url: 'https://www.alura.com.br/',
-          meta: 'Curso pago • Formações estruturadas com certificado'
+          name: 'Coursera',
+          url: 'https://www.coursera.org/',
+          meta: 'Curso pago • Trilhas estruturadas e certificados'
         },
         {
-          name: 'Coursera — Especializações e Certificações',
-          url: 'https://www.coursera.org/',
-          meta: 'Curso pago • Trilhas teóricas e práticas organizadas'
+          name: 'Udemy',
+          url: 'https://www.udemy.com/',
+          meta: 'Curso pago • Cursos direcionados por tema'
         }
       );
     }
@@ -315,12 +374,12 @@ document.addEventListener('DOMContentLoaded', () => {
         {
           name: 'Curso em Vídeo',
           url: 'https://www.youtube.com/@cursoemvideo',
-          meta: 'YouTube • Aulas didáticas de fundamentos e tecnologia'
+          meta: 'YouTube • Aulas didáticas e fundamentos'
         },
         {
           name: 'Professor Noslen',
           url: 'https://www.youtube.com/@ProfessorNoslen',
-          meta: 'YouTube • Leitura, interpretação e domínio da língua'
+          meta: 'YouTube • Leitura, interpretação e escrita'
         }
       );
     }
@@ -369,7 +428,7 @@ document.addEventListener('DOMContentLoaded', () => {
     chatInput.value = '';
 
     const typingMessage = appendMessage(
-      'Analisando documento no Clausura...',
+      'Buscando no documento...',
       'system-message typing-indicator'
     );
 
@@ -377,7 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
       typingMessage.remove();
       const response = generateDocumentAnswer(question, extractedDocumentText);
       appendMessage(response, 'system-message');
-    }, 900);
+    }, 700);
   }
 
   function appendMessage(text, className) {
@@ -389,43 +448,45 @@ document.addEventListener('DOMContentLoaded', () => {
     return msgDiv;
   }
 
+  // Pesquisa trechos reais no texto do PDF baseando-se na pergunta
   function generateDocumentAnswer(question, docText = '') {
-    const q = question.toLowerCase();
-    const docLower = docText.toLowerCase();
-
-    if (
-      q.includes('curso') ||
-      q.includes('canal') ||
-      q.includes('youtube') ||
-      q.includes('aula')
-    ) {
-      return 'No bloco "Cursos Pagos e Canais do YouTube", o Clausura reúne opções de cursos pagos e canais gratuitos no YouTube (como o Curso em Vídeo) alinhados aos temas encontrados no arquivo.';
+    if (!docText.trim()) {
+      return 'Envie um PDF ou TXT primeiro para que eu possa buscar informações nele.';
     }
 
-    if (
-      q.includes('matéria') ||
-      q.includes('estudo') ||
-      q.includes('tópicos')
-    ) {
-      return 'As matérias identificadas aparecem em "Matérias e Conteúdo de Estudo". Comece pelos tópicos que têm maior peso ou recorrência no documento.';
-    }
+    const sentences = getCleanSentences(docText);
+    const stopWords = ['qual', 'quais', 'como', 'onde', 'quando', 'sobre', 'para', 'com', 'que', 'uma', 'uns', 'umas', 'dos', 'das', 'tem', 'existe', 'são'];
+    const terms = question
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter(word => word.length >= 3 && !stopWords.includes(word));
 
-    if (q.includes('multa') || q.includes('cancelamento') || q.includes('rescisão')) {
-      if (docLower.includes('multa') || docLower.includes('rescisão')) {
-        return 'Encontrei menções a rescisão/multa no documento. Confira as condições de aviso prévio, carência e cálculo proporcional diretamente na cláusula correspondente.';
+    if (terms.length > 0) {
+      const scored = sentences
+        .map(sentence => {
+          const lower = sentence.toLowerCase();
+          const score = terms.reduce((acc, term) => acc + (lower.includes(term) ? 1 : 0), 0);
+          return { sentence, score };
+        })
+        .filter(item => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 2);
+
+      if (scored.length > 0) {
+        return scored.map(item => `• ${item.sentence}`).join('\n\n');
       }
-      return 'Não localizei a palavra "multa" ou "rescisão" com destaque no trecho lido, mas vale revisar as disposições gerais do documento antes de assinar ou aderir.';
     }
 
-    if (q.includes('prazo') || q.includes('obrigações') || q.includes('data')) {
-      return 'Os prazos costumam contar a partir da publicação, assinatura ou confirmação formal. Confira as datas e prazos listados no cronograma e no texto integral.';
-    }
+    return `Não encontrei uma frase exata com os termos de "${question}" no texto lido. Tente buscar por palavras-chave diretas como "inscrição", "requisito", "prova" ou "prazo".`;
+  }
 
-    if (q.includes('renovação') || q.includes('automática')) {
-      return 'Se houver renovação automática prevista, costuma exigir aviso prévio antes do encerramento do prazo vigente. Verifique a cláusula de vigência e renovação.';
-    }
-
-    return `Sobre "${question}", recomendo buscar o termo exato no documento para conferir o contexto completo da cláusula ou seção correspondente.`;
+  function escapeHTML(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function showError(msg) {
