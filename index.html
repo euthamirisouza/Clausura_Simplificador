@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clausura - Simplificador Inteligente de Documentos e Estudos</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- FontAwesome e PDF.js para leitura de PDFs no navegador -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-content">
+      <div class="logo">
+        <i class="fa-solid fa-file-code"></i>
+        <h1>Clau<span>sura</span></h1>
+      </div>
+      <p>Revelando cláusulas críticas, prazos e trilhas de estudo via IA</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Banner de Erro -->
+    <div class="error-banner hidden" id="errorBanner">
+      <i class="fa-solid fa-circle-exclamation"></i>
+      <span id="errorMessage">Formato de arquivo inválido.</span>
+    </div>
+
+    <!-- Seção de Upload -->
+    <section class="upload-section" id="uploadSection">
+      <div class="drop-zone" id="dropZone">
+        <div class="icon-wrapper">
+          <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+        </div>
+        <h3>Arraste seu documento em PDF ou TXT aqui</h3>
+        <p>Selecione um edital, contrato ou material para análise instantânea</p>
+        <input type="file" id="fileInput" accept=".pdf,.txt" hidden>
+        <button class="btn-primary" id="btnSelectFile">
+          <i class="fa-solid fa-folder-open"></i> Selecionar Arquivo
+        </button>
+      </div>
+    </section>
+
+    <!-- Tela de Carregamento -->
+    <div class="loading-state hidden" id="loadingState">
+      <div class="spinner"></div>
+      <p class="loading-title">Processando estrutura do documento...</p>
+      <p class="loading-sub" id="loadingSubText">Extraindo texto, mapeando cláusulas, matérias e fontes de estudo</p>
+    </div>
+
+    <!-- Dashboard de Resultados -->
+    <section class="dashboard hidden" id="dashboard">
+      <div class="dashboard-top-bar">
+        <div class="file-info">
+          <i class="fa-solid fa-file-lines"></i>
+          <span id="docFileName">documento.pdf</span>
+        </div>
+        <button class="btn-secondary" id="btnNewDoc">
+          <i class="fa-solid fa-rotate-left"></i> Analisar Novo Documento
+        </button>
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- Card 1: Alertas e Riscos -->
+        <article class="card card-alert">
+          <div class="card-header">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <h2>Alertas e Cláusulas Críticas</h2>
+          </div>
+          <ul class="alert-list" id="alertList"></ul>
+        </article>
+
+        <!-- Card 2: Resumo Executivo -->
+        <article class="card card-summary">
+          <div class="card-header">
+            <i class="fa-solid fa-compass-drafting"></i>
+            <h2>Resumo Técnico Simplificado</h2>
+          </div>
+          <p id="summaryText"></p>
+        </article>
+
+        <!-- Card 3: Prazos e Cronograma -->
+        <article class="card card-timeline">
+          <div class="card-header">
+            <i class="fa-solid fa-clock-history"></i>
+            <h2>Cronograma e Marcos</h2>
+          </div>
+          <ul class="timeline-list" id="timelineList"></ul>
+        </article>
+
+        <!-- Card 4: Matérias e Pontos de Estudo -->
+        <article class="card card-study">
+          <div class="card-header">
+            <i class="fa-solid fa-book-open-reader"></i>
+            <h2>Matérias e Conteúdo de Estudo</h2>
+          </div>
+          <ul class="study-list" id="studyList"></ul>
+        </article>
+
+        <!-- Card 5: Cursos Pagos e Canais do YouTube -->
+        <article class="card card-resources">
+          <div class="card-header">
+            <i class="fa-solid fa-chalkboard-user"></i>
+            <h2>Cursos Pagos e Canais do YouTube</h2>
+          </div>
+
+          <div class="resources-block">
+            <h3><i class="fa-solid fa-award"></i> Cursos Pagos</h3>
+            <ul class="resource-list" id="paidCoursesList"></ul>
+          </div>
+
+          <div class="resources-block">
+            <h3><i class="fa-brands fa-youtube"></i> Canais do YouTube</h3>
+            <ul class="resource-list" id="youtubeChannelsList"></ul>
+          </div>
+        </article>
+      </div>
+
+      <!-- Seção do Chat Interativo -->
+      <section class="chat-section">
+        <div class="chat-header">
+          <div class="chat-title">
+            <i class="fa-solid fa-robot"></i>
+            <h2>Assistente do Clausura</h2>
+          </div>
+          <span class="badge-online">Online</span>
+        </div>
+
+        <!-- Chips de Perguntas Rápidas -->
+        <div class="quick-chips">
+          <button class="chip-btn" data-question="Quais são as principais matérias de estudo exigidas?">
+            <i class="fa-solid fa-graduation-cap"></i> Matérias exigidas?
+          </button>
+          <button class="chip-btn" data-question="Quais cursos e canais do YouTube combinam com essas matérias?">
+            <i class="fa-solid fa-play-circle"></i> Cursos e YouTube?
+          </button>
+          <button class="chip-btn" data-question="Qual o valor da multa por cancelamento?">
+            <i class="fa-solid fa-circle-question"></i> Multa de cancelamento?
+          </button>
+          <button class="chip-btn" data-question="Quais são as principais obrigações e prazos?">
+            <i class="fa-solid fa-circle-question"></i> Prazos principais?
+          </button>
+          <button class="chip-btn" data-question="Existe renovação automática estipulada?">
+            <i class="fa-solid fa-circle-question"></i> Renovação automática?
+          </button>
+        </div>
+
+        <div class="chat-box" id="chatBox">
+          <div class="message system-message">
+            <div>Leitura concluída! Você pode usar os botões acima para consultar matérias, cursos pagos, canais do YouTube, prazos ou multas.</div>
+          </div>
+        </div>
+
+        <form class="chat-input-area" id="chatForm">
+          <input type="text" id="chatInput" placeholder="Ex: Quais tópicos devo estudar primeiro e onde encontrar aulas?" required autocomplete="off">
+          <button type="submit" class="btn-send" id="btnSend">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
